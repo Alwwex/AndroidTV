@@ -27,11 +27,11 @@ const desktop = (name) => execFileSync('powershell', ['-NoProfile', '-Command', 
   console.log('Obrazovka', size);
   tv.show({ x: 0, y: 0, width: w, height: h });
   const starting = tv.start();
-  await wait(45000);
+  await wait(30000);
   console.log('Okna', JSON.stringify(input.windows().filter((x) => x.title && x.visible).map((x) => ({ ...x, rect: input.rect(x.hwnd) }))));
   desktop('1-start');
   await starting;
-  console.log(tv.log.slice(-6000));
+  console.log(tv.log.slice(-2500));
   if (!tv.running) process.exit(1);
   await wait(40000);
   desktop('2-domu');

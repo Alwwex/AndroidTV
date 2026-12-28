@@ -150,11 +150,16 @@ function createWindowsInput() {
     borderless(hwnd, b) {
       const style = GetWindowLongW(hwnd, -16);
       const bare = style & ~0x00cf0000;
-      if (style !== bare) SetWindowLongW(hwnd, -16, bare);
+      if (style !== bare) {
+        SetWindowLongW(hwnd, -16, bare);
+        // Emulátor přepočítá obraz až při změně velikosti, tak mu ji nejdřív trochu změníme.
+        SetWindowPos(hwnd, 0, b.x, b.y, b.width - 160, b.height - 90, 0x0004 | 0x0010 | 0x0020 | 0x0040);
+        return;
+      }
       if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, 4);
       const r = api.rect(hwnd);
-      if (style !== bare || r.x !== b.x || r.y !== b.y || r.width !== b.width || r.height !== b.height) {
-        SetWindowPos(hwnd, 0, b.x, b.y, b.width, b.height, 0x0004 | 0x0010 | 0x0020 | 0x0040);
+      if (r.x !== b.x || r.y !== b.y || r.width !== b.width || r.height !== b.height) {
+        SetWindowPos(hwnd, 0, b.x, b.y, b.width, b.height, 0x0004 | 0x0010 | 0x0040);
       }
     },
     top: (hwnd) => SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040),

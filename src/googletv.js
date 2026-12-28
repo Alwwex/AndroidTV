@@ -144,6 +144,7 @@ class GoogleTv {
       ANDROID_EMULATOR_HOME: path.join(this.dir, 'user'),
       ANDROID_AVD_HOME: this.avdHome,
       ANDROID_ADB_SERVER_PORT: String(ADB_PORT),
+      ADB_VENDOR_KEYS: path.join(this.dir, 'user', 'adbkey'),
     };
   }
 
@@ -226,6 +227,13 @@ class GoogleTv {
     this.#set('starting', 'Google TV se spouští…');
     if (!await this.accelerated()) { this.#set('noaccel', 'Ve Windows je vypnutá virtualizace.'); return; }
 
+    // Klíč musí existovat před startem, emulátor ho Androidu předá při zapnutí.
+    const adbExe = path.join(this.sdk, 'platform-tools', 'adb.exe');
+    const key = path.join(this.dir, 'user', 'adbkey');
+    fs.mkdirSync(path.dirname(key), { recursive: true });
+    if (!fs.existsSync(`${key}.pub`)) await run(adbExe, ['keygen', key], { env: this.env });
+    await run(adbExe, ['start-server'], { env: this.env });
+
     fs.rmSync(path.join(this.avdHome, `${AVD}.avd`, 'multiinstance.lock'), { force: true });
     const child = spawn(path.join(this.sdk, 'emulator', 'emulator.exe'), [
       '-avd', AVD, '-port', String(PORT), '-no-snapshot', '-no-boot-anim', '-no-location-ui',
@@ -242,7 +250,7 @@ class GoogleTv {
     });
 
     this.#watchWindow(child);
-    const end = Date.now() + 6 * 60000;
+    const end = Date.now() + 5 * 60000;
     while (this.child === child && Date.now() < end) {
       const { out } = await this.adb('shell', 'getprop', 'sys.boot_completed');
       if (/^1\s*$/m.test(out)) break;
