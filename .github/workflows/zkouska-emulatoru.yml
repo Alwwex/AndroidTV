@@ -1,0 +1,22 @@
+name: Zkouška emulátoru
+on:
+  push:
+    paths: [.github/workflows/zkouska-emulatoru.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          Get-CimInstance Win32_ComputerSystem | Select HypervisorPresent,Model,TotalPhysicalMemory | Format-List
+          Get-CimInstance Win32_Processor | Select Name,NumberOfLogicalProcessors,VirtualizationFirmwareEnabled | Format-List
+          Get-CimInstance Win32_VideoController | Select Name | Format-List
+          dism /online /get-features /format:table | Select-String -Pattern 'Hypervisor|Hyper-V|VirtualMachine'
+          Get-PSDrive C,D | Format-Table
+          curl.exe -s -o e.zip https://dl.google.com/android/repository/emulator-windows_x64-16970787.zip
+          tar -xf e.zip
+          ./emulator/emulator-check.exe accel hyper-v cpu-info window-mgr
+          exit 0
