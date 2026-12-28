@@ -56,13 +56,17 @@ async function main() {
       if (ready) {
         if (!win.isVisible()) win.show();
         win.setFullScreen(true);
+        // Bez tohohle nechávají Windows po zavření aplikace svítit hlavní panel.
+        this.onTop(true);
         win.focus();
         if (input.supported) input.focus(Number(win.getNativeWindowHandle().readBigUInt64LE()));
       }
       updateBlocker();
     },
+    onTop: (on) => win.setAlwaysOnTop(on, 'screen-saver'),
     hide() {
       wanted = false;
+      this.onTop(false);
       win.setFullScreen(false);
       win.hide();
       updateBlocker();
@@ -190,6 +194,7 @@ async function main() {
   tray.setToolTip('Televize');
   tray.on('click', () => controller.home());
   async function addProgram() {
+    launcher.onTop(false); // jinak by okno s výběrem bylo schované
     const { canceled, filePaths } = await dialog.showOpenDialog({
       title: 'Vyber program, který chceš mít na televizi',
       properties: ['openFile'],

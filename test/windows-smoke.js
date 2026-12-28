@@ -23,7 +23,7 @@ async function until(what, fn, ms = 20000) {
 }
 function screenshot(name) {
   fs.mkdirSync(shots, { recursive: true });
-  execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, `${name}.png`)}')`]);
+  return execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, `${name}.png`)}'); $p=$i.GetPixel($b.Width*0.9,$b.Height-12); $p.R+$p.G+$p.B`], { encoding: 'utf8' }).trim();
 }
 
 const events = [];
@@ -98,7 +98,8 @@ const site = http.createServer((req, res) => {
     send({ t: 'key', k: 'home' });
     await until('návrat domů', () => state.current === null);
     await wait(1500);
-    screenshot('3-zpet-doma');
+    const corner = Number(screenshot('3-zpet-doma')); // jas dole, kde bývá hlavní panel
+    assert.ok(corner < 150, `domovskou obrazovku překrývá hlavní panel (jas ${corner})`);
 
     send({ t: 'open', id: 'youtube' });
     await until('YouTube', () => state.current && state.current.id === 'youtube');

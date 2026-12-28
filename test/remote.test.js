@@ -13,11 +13,11 @@ function setup() {
   const external = {
     current: null,
     async open(app) { this.current = app; log.push(`open ${app.id}`); return null; },
-    async close() { this.current = null; log.push('close'); },
+    async close() { if (this.current) log.push('close'); this.current = null; },
     focus() { log.push('focus'); },
   };
   const input = { key: (k) => log.push(`key ${k}`), text: (t) => log.push(`text ${t}`), move: (x, y) => log.push(`move ${x},${y}`), click: (b) => log.push(`click ${b}`), scroll() {} };
-  const launcher = { isVisible: () => visible, show() { visible = true; }, send: (c, d) => log.push(`ui ${c}${d ? ` ${d}` : ''}`), bounds: () => bounds, refresh() {} };
+  const launcher = { isVisible: () => visible, show() { visible = true; }, onTop() {}, send: (c, d) => log.push(`ui ${c}${d ? ` ${d}` : ''}`), bounds: () => bounds, refresh() {} };
   const config = { data: { hidden: [], custom: [] }, save() {} };
   const power = { sleep: () => log.push('sleep'), shutdown: () => log.push('shutdown') };
   const controller = new Controller({ config, input, external, launcher, power, onChange() {} });

@@ -40,8 +40,10 @@ class Controller {
       // Televize je zobrazená i pod aplikací, takže po zavření není vidět plocha.
       this.launcher.show();
       this.launcher.send('opening', app.id);
+      await this.external.close();
+      this.launcher.onTop(false);
       const error = await this.external.open(app, this.launcher.bounds());
-      if (error) this.launcher.send('toast', error);
+      if (error) { this.launcher.show(); this.launcher.send('toast', error); }
       return error;
     } finally {
       this.opening = false;
