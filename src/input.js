@@ -35,6 +35,8 @@ function createWindowsInput() {
   const IsWindowVisible = user32.func('__stdcall', 'IsWindowVisible', 'bool', ['intptr']);
   const GetWindowRect = user32.func('__stdcall', 'GetWindowRect', 'bool', ['intptr', koffi.out(koffi.pointer(RECT))]);
   const GetWindowLongW = user32.func('__stdcall', 'GetWindowLongW', 'int32', ['intptr', 'int']);
+  const SetWindowLongW = user32.func('__stdcall', 'SetWindowLongW', 'int32', ['intptr', 'int', 'int32']);
+  const GetWindowTextW = user32.func('__stdcall', 'GetWindowTextW', 'int', ['intptr', koffi.out('uint16 *'), 'int']);
   const SetWindowPos = user32.func('__stdcall', 'SetWindowPos', 'bool', ['intptr', 'intptr', 'int', 'int', 'int', 'int', 'uint32']);
   const GetWindowThreadProcessId = user32.func('__stdcall', 'GetWindowThreadProcessId', 'uint32', ['intptr', koffi.out(koffi.pointer('uint32'))]);
   const EnumWindows = user32.func('__stdcall', 'EnumWindows', 'bool', [koffi.pointer(EnumProc), 'intptr']);
@@ -130,6 +132,33 @@ function createWindowsInput() {
     /** Přesně přes celou obrazovku a nad hlavní panel (HWND_TOPMOST). */
     raise: (hwnd, b) => SetWindowPos(hwnd, -1, b.x, b.y, b.width, b.height, 0x0040),
 
+    /** Všechna okna: { hwnd, pid, title, visible }. */
+    windows() {
+      const list = [];
+      const text = new Uint16Array(256);
+      EnumWindows((hwnd) => {
+        const owner = [0];
+        GetWindowThreadProcessId(hwnd, owner);
+        const length = GetWindowTextW(hwnd, text, text.length);
+        list.push({ hwnd: Number(hwnd), pid: owner[0], title: String.fromCharCode(...text.subarray(0, length)), visible: IsWindowVisible(hwnd) });
+        return true;
+      }, 0);
+      return list;
+    },
+    hide: (hwnd) => ShowWindow(hwnd, 0),
+    /** Okno bez rámečku přesně přes danou obrazovku; aktivní okno na monitoru zůstane. */
+    borderless(hwnd, b) {
+      const style = GetWindowLongW(hwnd, -16);
+      const bare = style & ~0x00cf0000;
+      if (style !== bare) SetWindowLongW(hwnd, -16, bare);
+      if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, 4);
+      const r = api.rect(hwnd);
+      if (style !== bare || r.x !== b.x || r.y !== b.y || r.width !== b.width || r.height !== b.height) {
+        SetWindowPos(hwnd, 0, b.x, b.y, b.width, b.height, 0x0004 | 0x0010 | 0x0020 | 0x0040);
+      }
+    },
+    top: (hwnd) => SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040),
+
     homePressed: () => (GetAsyncKeyState(VK.browserhome) & 0x8000) !== 0,
     sleep: () => SetSuspendState(false, false, false),
   };
@@ -142,7 +171,8 @@ function createNullInput() {
   return {
     supported: false, key: no, text: no, move: no, parkCursor: no, click: no, scroll: no,
     cursor: () => ({ x: 0, y: 0 }), foreground: () => 0, focus: no, findWindow: () => 0, exists: no,
-    rect: () => ({ x: 0, y: 0, width: 0, height: 0 }), hasCaption: no, place: no, raise: no, homePressed: no, sleep: no,
+    rect: () => ({ x: 0, y: 0, width: 0, height: 0 }), hasCaption: no, place: no, raise: no,
+    windows: () => [], hide: no, borderless: no, top: no, homePressed: no, sleep: no,
   };
 }
 
