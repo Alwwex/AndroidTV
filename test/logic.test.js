@@ -10,6 +10,7 @@ const { createCecParser } = require('../src/cec');
 const { loadConfig } = require('../src/config');
 const { browserArgs } = require('../src/external');
 const { pickLanIp } = require('../src/server');
+const { pickDir, shellText } = require('../src/googletv');
 
 test('adresy z mobilu: jen web, nic nebezpečného', () => {
   assert.equal(normalizeUrl('www.csfd.cz'), 'https://www.csfd.cz/');
@@ -86,4 +87,13 @@ test('adresa v domácí síti, ne virtuální karta', () => {
   const v4 = (address) => [{ family: 'IPv4', internal: false, address }];
   assert.equal(pickLanIp({ 'vEthernet (WSL)': v4('172.20.0.1'), 'VirtualBox Host-Only': v4('192.168.56.1'), 'Wi-Fi': v4('192.168.0.12') }), '192.168.0.12');
   assert.equal(pickLanIp({ Ethernet: v4('169.254.3.3') }), null);
+});
+
+test('Google TV: bezpečný text a cesta bez diakritiky', () => {
+  assert.equal(shellText('Žluťoučký kůň'), "'Zlutoucky%skun'");
+  assert.equal(shellText("a'; reboot; '"), "'a'\\'';%sreboot;%s'\\'''");
+  assert.equal(shellText('a\nreboot'), "'areboot'");
+  assert.equal(pickDir('C:\\Users\\jan\\x', 'F'), 'C:\\Users\\jan\\x');
+  assert.equal(pickDir('C:\\Users\\Jiří\\x', 'F'), 'F');
+  assert.equal(pickDir('C:\\Users\\Jan Novak\\x', 'F'), 'F');
 });

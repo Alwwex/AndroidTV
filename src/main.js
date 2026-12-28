@@ -13,8 +13,10 @@ const { Controller } = require('./controller');
 const { startServer, pickLanIp } = require('./server');
 const { startCec } = require('./cec');
 const { makeCustom } = require('./apps');
+const { GoogleTv, pickDir, LICENSE_URL } = require('./googletv');
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
+const GOOGLE_TV_IDLE = 30 * 60000; // bez televize ho po půl hodině vypneme, ať nezabírá paměť
 const TV_LOST_DELAY = 5000; // krátké zablikání HDMI nesmí ukončit film
 
 if (process.env.TELEVIZE_DATA) app.setPath('userData', process.env.TELEVIZE_DATA);
@@ -30,10 +32,13 @@ async function main() {
   let wanted = false; // má být domovská obrazovka vidět?
   let topmost = false;
   let lostTimer = null;
+  let idleTimer = null;
+  let googleTvPending = false; // ukázat Google TV, hned jak naběhne
   let blocker = null;
   let server = null;
   let cec = { available: false, stop() {} };
   let quitting = false;
+  let tray = null;
 
   // --- Spouštění s Windows ---------------------------------------------------
   const loginOptions = { path: process.execPath, args: ['--autostart'] };
@@ -51,8 +56,35 @@ async function main() {
       const dip = targetDisplay().bounds;
       return { dip, physical: process.platform === 'win32' ? screen.dipToScreenRect(null, dip) : dip };
     },
+    /** To, co má být na televizi vidět jako první: Google TV, nebo náš přehled. */
+    base() {
+      const { state } = googleTv.status;
+      if (config.data.googleTv && ['stopped', 'starting', 'running'].includes(state)) this.openGoogleTv();
+      else this.show();
+    },
+    openGoogleTv() {
+      if (!googleTv.running) {
+        this.show();
+        if (googleTv.installed) {
+          googleTvPending = true;
+          googleTv.start(this.bounds().physical);
+        }
+        sendGoogleTv(true);
+        return;
+      }
+      googleTvPending = false;
+      const hadFocus = input.foreground() === hwnd();
+      if (!wanted) this.show();
+      this.onTop(false);
+      googleTv.show(this.bounds().physical);
+      if (hadFocus && googleTv.hwnd) input.focus(googleTv.hwnd);
+      sendGoogleTv();
+      changed();
+    },
     show() {
       wanted = true;
+      googleTvPending = false;
+      googleTv.hide();
       this.place();
       if (ready) {
         if (!win.isVisible()) win.show();
@@ -60,12 +92,11 @@ async function main() {
         this.onTop(true);
         win.focus();
         if (input.supported) {
-          const hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE());
-          input.focus(hwnd);
+          input.focus(hwnd());
           // Windows po zavření aplikace vytáhnou nahoru hlavní panel, a to se zpožděním.
           for (const delay of [0, 300, 1000, 2500]) {
             setTimeout(() => {
-              if (wanted && topmost && !external.current) input.raise(hwnd, this.bounds().physical);
+              if (wanted && topmost && !external.current && !googleTv.visible) input.raise(hwnd(), this.bounds().physical);
             }, delay);
           }
         }
@@ -75,6 +106,8 @@ async function main() {
     onTop(on) { topmost = on; win.setAlwaysOnTop(on, 'screen-saver'); },
     hide() {
       wanted = false;
+      googleTvPending = false;
+      googleTv.hide();
       this.onTop(false);
       win.setFullScreen(false);
       win.hide();
@@ -91,6 +124,36 @@ async function main() {
     refresh() { viewData().then((data) => this.send('data', data)); },
   };
 
+  const hwnd = () => (input.supported ? Number(win.getNativeWindowHandle().readBigUInt64LE()) : -1);
+
+  // --- Google TV -----------------------------------------------------------------
+  const googleTv = new GoogleTv({
+    input,
+    dir: process.env.TELEVIZE_GTV_DIR
+      || pickDir(path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'Televize-GoogleTV'), 'C:\\ProgramData\\Televize-GoogleTV'),
+    extraArgs: (process.env.TELEVIZE_GTV_ARGS || '').split(' ').filter(Boolean),
+    onChange: () => googleTvChanged(),
+  });
+  let lastState = googleTv.status.state;
+  function googleTvChanged() {
+    const { state } = googleTv.status;
+    sendGoogleTv();
+    if (state === lastState) return;
+    const before = lastState;
+    lastState = state;
+    if (state === 'running' && googleTvPending) launcher.openGoogleTv();
+    // Po stažení ho rovnou spustíme, pokud se zrovna na nic nekouká.
+    else if (state === 'stopped' && before === 'installing' && wanted && !external.current) launcher.openGoogleTv();
+    else if (state === 'error' && before === 'running' && wanted && !external.current) launcher.show();
+    launcher.refresh();
+    updateTray();
+    changed();
+  }
+  /** asked = člověk o Google TV právě teď stojí, takže mu ukaž i nabídku stažení nebo chybu. */
+  function sendGoogleTv(asked = false) {
+    launcher.send('googletv', { ...googleTv.status, pending: googleTvPending, asked, license: LICENSE_URL });
+  }
+
   function updateBlocker() {
     const on = wanted && config.data.keepAwake;
     if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');
@@ -100,13 +163,13 @@ async function main() {
   const external = new External({
     input,
     profilesDir: path.join(app.getPath('userData'), 'profily'),
-    onClosed: () => { if (wanted) launcher.show(); changed(); },
+    onClosed: () => { if (wanted) launcher.base(); changed(); },
   });
   const power = {
     sleep: () => input.sleep(),
-    shutdown: () => { if (process.platform === 'win32') spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true, stdio: 'ignore' }); },
+    shutdown: async () => { await googleTv.stop(); if (process.platform === 'win32') spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true, stdio: 'ignore' }); },
   };
-  const controller = new Controller({ config, input, external, launcher, power, onChange: () => changed() });
+  const controller = new Controller({ config, input, external, launcher, googleTv, power, onChange: () => changed() });
   function changed() {
     if (server) server.broadcast();
     launcher.send('current', external.current ? external.current.id : null);
@@ -129,6 +192,7 @@ async function main() {
         canAutostart: app.isPackaged,
         keepAwake: config.data.keepAwake,
         cec: cec.available,
+        googleTv: googleTv.installed ? config.data.googleTv : null,
       },
     };
   }
@@ -146,7 +210,14 @@ async function main() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); stopAndHide(); } });
-  win.once('ready-to-show', () => { ready = true; if (wanted) launcher.show(); });
+  win.once('ready-to-show', () => {
+    ready = true;
+    if (!wanted || googleTv.visible) return;
+    const pending = googleTvPending;
+    launcher.show();
+    googleTvPending = pending;
+  });
+  win.on('query-session-end', () => { googleTv.stop(); });
 
   async function stopAndHide() {
     launcher.hide();
@@ -162,14 +233,19 @@ async function main() {
       clearTimeout(lostTimer);
       lostTimer = null;
       tv = found;
-      if (appeared) launcher.show();
-      else if (wanted && moved) launcher.place();
+      clearTimeout(idleTimer);
+      if (appeared) launcher.base();
+      else if (wanted && moved) {
+        launcher.place();
+        if (googleTv.visible) googleTv.show(launcher.bounds().physical);
+      }
       if (wanted && ready && !external.current) win.setFullScreen(true);
     } else if (tv && !lostTimer) {
       lostTimer = setTimeout(() => {
         lostTimer = null;
         tv = null;
         stopAndHide();
+        idleTimer = setTimeout(() => { if (!wanted) googleTv.stop(); }, GOOGLE_TV_IDLE);
       }, TV_LOST_DELAY);
     }
     launcher.refresh();
@@ -181,6 +257,13 @@ async function main() {
   // --- Komunikace s obrazovkou -----------------------------------------------
   ipcMain.handle('data', () => viewData());
   ipcMain.handle('open', (_e, id) => controller.open(String(id)));
+  ipcMain.handle('googletv', async (_e, action) => {
+    config.data.googleTvOffered = true;
+    config.save();
+    if (action === 'install') { config.data.googleTv = true; config.save(); googleTv.install(); }
+    else if (action === 'accelerate') { launcher.onTop(false); await googleTv.enableAcceleration(); launcher.show(); sendGoogleTv(true); }
+    else if (action === 'cancel') { googleTvPending = false; sendGoogleTv(); }
+  });
   ipcMain.handle('setting', async (_e, name) => {
     if (name === 'display') {
       const names = [null, ...new Set(screen.getAllDisplays().map((d) => d.label).filter(Boolean))];
@@ -189,6 +272,7 @@ async function main() {
       tv = pickTv(screen.getAllDisplays(), screen.getPrimaryDisplay().id, config.data.tvDisplay);
       launcher.show();
     } else if (name === 'autostart') autostart.set(!autostart.get());
+    else if (name === 'googleTv') { config.data.googleTv = !config.data.googleTv; config.save(); }
     else if (name === 'keepAwake') { config.data.keepAwake = !config.data.keepAwake; config.save(); updateBlocker(); }
     else if (name === 'forget') { config.resetToken(); server.disconnectAll(); }
     else if (name === 'hide') await stopAndHide();
@@ -199,7 +283,7 @@ async function main() {
   });
 
   // --- Ikona u hodin -----------------------------------------------------------
-  const tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }));
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }));
   tray.setToolTip('Televize');
   tray.on('click', () => controller.home());
   async function addProgram() {
@@ -213,12 +297,24 @@ async function main() {
     const exe = filePaths[0];
     controller.addCustom(makeCustom(config.data, { name: path.basename(exe, path.extname(exe)), exe }));
   }
+  async function removeGoogleTv() {
+    launcher.show();
+    launcher.onTop(false);
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', buttons: ['Odstranit', 'Zrušit'], defaultId: 1, cancelId: 1,
+      message: 'Odstranit Google TV?', detail: 'Smažou se i aplikace, které sis v něm stáhl, a přihlášení.',
+    });
+    if (response === 0) await googleTv.remove();
+  }
   function updateTray() {
+    if (!tray) return;
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Zobrazit na televizi', click: () => controller.home() },
       { label: 'Skrýt', click: () => stopAndHide() },
       { type: 'separator' },
       { label: 'Přidat program z počítače…', click: () => addProgram() },
+      { label: 'Vypnout Google TV', enabled: googleTv.running, click: async () => { launcher.show(); await googleTv.stop(); } },
+      { label: 'Odstranit Google TV z počítače…', enabled: googleTv.installed && !googleTv.busy, click: () => removeGoogleTv() },
       { label: 'Spouštět s Windows', type: 'checkbox', enabled: app.isPackaged, checked: autostart.get(), click: (item) => { autostart.set(item.checked); launcher.refresh(); } },
       { type: 'separator' },
       { label: 'Ukončit', click: () => app.quit() },
@@ -239,7 +335,7 @@ async function main() {
   });
   cec = startCec((event) => {
     if (event.type === 'key') controller.key(event.key);
-    else if (event.type === 'selected') { if (!external.current) launcher.show(); }
+    else if (event.type === 'selected') { if (!external.current && !googleTv.visible) launcher.base(); }
     else if (event.type === 'standby' && external.current) controller.home();
   });
   globalShortcut.register('Control+Alt+H', () => controller.home());
@@ -263,11 +359,13 @@ async function main() {
     cec.stop();
     server.close();
     await external.close();
+    await googleTv.stop();
     app.exit(0);
   });
 
   await win.loadFile(path.join(__dirname, 'ui', 'index.html'));
   checkDisplays(false);
   // Ruční spuštění ukáže domovskou obrazovku vždy, i bez televize.
-  if (!process.argv.includes('--autostart')) launcher.show();
+  if (!process.argv.includes('--autostart') && !wanted) launcher.base();
+  if (wanted && !googleTv.installed && !config.data.googleTvOffered) sendGoogleTv(true);
 }

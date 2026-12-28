@@ -1,7 +1,7 @@
 name: Zkouška Google TV
 on:
   push:
-    paths: [src/googletv.js, src/input.js, test/googletv-windows.js, .github/workflows/zkouska-emulatoru.yml]
+    paths: [src/**, test/googletv-windows.js, .github/workflows/zkouska-emulatoru.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
       - name: Rozlišení jako televize
         shell: pwsh
         continue-on-error: true

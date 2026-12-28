@@ -10,6 +10,8 @@ const DEFAULTS = {
   tvDisplay: null, // název obrazovky, null = vybrat automaticky
   keepAwake: true,
   paired: false,
+  googleTv: true, // ukazovat Google TV hned po zapnutí (když je stažený)
+  googleTvOffered: false,
   hidden: [],
   custom: [],
 };

@@ -3,6 +3,7 @@
 // Přednastavené aplikace. `tv: true` = stránka má vlastní televizní rozhraní,
 // které se odemkne až s user-agentem televize a celé se ovládá šipkami.
 const PRESETS = [
+  { id: 'googletv', row: 'Filmy a videa', name: 'Google TV', desc: 'Opravdový Google TV s Obchodem Play', color: '#1f5fbf' },
   { id: 'youtube', row: 'Filmy a videa', name: 'YouTube', desc: 'Televizní verze, celá na šipky', url: 'https://www.youtube.com/tv', color: '#c4161c', tv: true, back: 'escape' },
   { id: 'netflix', row: 'Filmy a videa', name: 'Netflix', desc: 'Filmy a seriály', url: 'https://www.netflix.com/browse', color: '#8f0d14' },
   { id: 'hbomax', row: 'Filmy a videa', name: 'HBO Max', desc: 'Filmy a seriály', url: 'https://play.hbomax.com', color: '#3d2bb0' },

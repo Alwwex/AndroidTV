@@ -17,12 +17,13 @@ function setup() {
     focus() { log.push('focus'); },
   };
   const input = { key: (k) => log.push(`key ${k}`), text: (t) => log.push(`text ${t}`), move: (x, y) => log.push(`move ${x},${y}`), click: (b) => log.push(`click ${b}`), scroll() {} };
-  const launcher = { isVisible: () => visible, show() { visible = true; }, onTop() {}, send: (c, d) => log.push(`ui ${c}${d ? ` ${d}` : ''}`), bounds: () => bounds, refresh() {} };
+  const googleTv = { visible: false, installed: true, key: (k) => log.push(`tv ${k}`), text: (t) => log.push(`tvtext ${t}`) };
+  const launcher = { base() { visible = true; }, openGoogleTv() { googleTv.visible = true; }, isVisible: () => visible, show() { visible = true; }, onTop() {}, send: (c, d) => log.push(`ui ${c}${d ? ` ${d}` : ''}`), bounds: () => bounds, refresh() {} };
   const config = { data: { hidden: [], custom: [] }, save() {} };
   const power = { sleep: () => log.push('sleep'), shutdown: () => log.push('shutdown') };
-  const controller = new Controller({ config, input, external, launcher, power, onChange() {} });
+  const controller = new Controller({ config, input, external, launcher, googleTv, power, onChange() {} });
   const take = () => log.splice(0);
-  return { controller, take, config, hide: () => { visible = false; } };
+  return { googleTv, controller, take, config, hide: () => { visible = false; } };
 }
 
 test('klávesy jdou na domovskou obrazovku, nebo do otevřené aplikace', async () => {
@@ -44,6 +45,20 @@ test('klávesy jdou na domovskou obrazovku, nebo do otevřené aplikace', async 
   assert.deepEqual(take(), ['key volup']);
   await controller.key('home');
   assert.deepEqual(take(), ['close']);
+});
+
+test('Google TV: klávesy, text i tahy jdou přímo do něj', async () => {
+  const { controller, take } = setup();
+  await controller.handle({ t: 'open', id: 'googletv' });
+  assert.equal(controller.state().current.id, 'googletv');
+  for (const k of ['down', 'ok', 'back', 'playpause', 'home']) await controller.handle({ t: 'key', k });
+  assert.deepEqual(take(), ['tv down', 'tv ok', 'tv back', 'tv playpause', 'tv home']);
+  await controller.key('volup');
+  await controller.handle({ t: 'text', v: 'ahoj' });
+  await controller.handle({ t: 'click' });
+  await controller.handle({ t: 'move', dx: 100, dy: 5 });
+  await controller.handle({ t: 'move', dx: 100, dy: 5 });
+  assert.deepEqual(take(), ['key volup', 'tvtext ahoj', 'tv ok', 'tv right']);
 });
 
 test('nesmyslné příkazy nic neudělají', async () => {

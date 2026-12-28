@@ -47,6 +47,16 @@ section.active h2 { color: #f3f1ec; }
 .card h2 { font-size: 4rem; letter-spacing: -.02em; margin-bottom: 2rem; }
 .card ol { font-size: 2rem; line-height: 1.7; padding-left: 1.3em; max-width: 48rem; }
 .card p { font-size: 1.6rem; color: #c9c7c1; margin-top: 2rem; max-width: 48rem; line-height: 1.5; }
+.note { max-width: 78rem; }
+.note h2 { font-size: 4.6rem; line-height: 1.1; letter-spacing: -.02em; }
+.note p { font-size: 2.2rem; line-height: 1.5; margin-top: 2rem; }
+.note .small { font-size: 1.6rem; color: #c9c7c1; }
+.buttons { display: flex; gap: 2rem; margin-top: 3.6rem; }
+.buttons button {
+  font: inherit; font-size: 2rem; font-weight: 650; color: #f3f1ec; background: #232732; border: 0; border-radius: 1.1rem;
+  padding: 1.5rem 2.6rem; outline: 0 solid transparent; cursor: pointer;
+}
+.buttons button.focus { background: #1f5fbf; outline: .38rem solid #f3f1ec; outline-offset: .3rem; }
 #opening p { font-size: 3.6rem; font-weight: 600; }
 
 #ambient { position: fixed; inset: 0; background: #000; }

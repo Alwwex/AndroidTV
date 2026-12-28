@@ -218,6 +218,21 @@ class GoogleTv {
     return /accel:\s*0\b/.test(out);
   }
 
+  /** Zapne ve Windows potřebnou součást. Windows se samy zeptají na svolení správce. */
+  async enableAcceleration() {
+    const dism = '/online /enable-feature /featurename:HypervisorPlatform /all /norestart';
+    const { code } = await run('powershell', ['-NoProfile', '-Command',
+      `$p = Start-Process dism.exe -ArgumentList '${dism}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`], { timeout: 10 * 60000 });
+    if (code === 0 || code === 3010) this.#set('restart', 'Hotovo. Teď restartuj počítač a Google TV se spustí.');
+    else this.#set('noaccel', 'Zapnutí se nepovedlo.');
+  }
+
+  async remove() {
+    await this.stop();
+    fs.rmSync(this.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    this.#set('missing');
+  }
+
   // --- Běh -----------------------------------------------------------------------
   adb(...args) { return run(path.join(this.sdk, 'platform-tools', 'adb.exe'), ['-s', SERIAL, ...args], { env: this.env }); }
 
@@ -316,16 +331,20 @@ class GoogleTv {
     this.bounds = bounds || this.bounds;
     this.visible = true;
     if (this.child) this.arrange();
-    if (this.hwnd) this.input.top(this.hwnd);
+    for (const delay of [0, 300, 1000, 2500]) {
+      setTimeout(() => { if (this.visible && this.hwnd) this.input.top(this.hwnd); }, delay);
+    }
   }
 
   hide() {
+    if (this.visible && this.running) this.command('input keyevent 127'); // pozastavit přehrávání
     this.visible = false;
     if (this.hwnd) this.input.hide(this.hwnd);
   }
 
   #cleanup() {
     const { shell } = this;
+    this.visible = false;
     this.child = null; this.shell = null; this.hwnd = 0;
     if (shell) shell.kill();
   }

@@ -13,6 +13,7 @@ const settingItems = (s) => [
   { id: 'phone', name: 'Mobil jako ovladač', value: 'Ukázat QR kód', desc: 'Naskenuj kód a ovládej televizi mobilem' },
   { id: 'display', name: 'Obrazovka', value: s.display, desc: 'Na které obrazovce se má televize ukazovat' },
   s.canAutostart && { id: 'autostart', name: 'Spouštět s Windows', value: s.autostart ? 'Zapnuto' : 'Vypnuto', desc: 'Po zapnutí počítače je televize hned připravená' },
+  s.googleTv !== null && { id: 'googleTv', name: 'Po zapnutí ukázat', value: s.googleTv ? 'Google TV' : 'Tenhle přehled', desc: 'Co se na televizi objeví jako první' },
   { id: 'keepAwake', name: 'Nechat počítač vzhůru', value: s.keepAwake ? 'Zapnuto' : 'Vypnuto', desc: 'Obraz na HDMI nezhasne, dokud je televize zobrazená' },
   { id: 'forget', name: 'Odpojit mobily', value: 'Vytvořit nový kód', desc: 'Všechny spárované mobily se budou muset připojit znovu', confirm: true },
   { id: 'hide', name: 'Skrýt', value: 'Zpět na plochu Windows', desc: 'Vrátíš se přes ikonu u hodin nebo tlačítkem Domů v mobilu' },
@@ -128,8 +129,12 @@ function press(key) {
   const asleep = !$('#ambient').hidden;
   wake();
   if (asleep) return;
+  if (!$('#googletv').hidden) { noteKey(key); return; }
   if (!$('#phone').hidden) { if (key === 'back' || key === 'ok') $('#phone').hidden = true; return; }
-  if (!$('#opening').hidden) return;
+  if (!$('#opening').hidden) {
+    if (key === 'back' && tvStatus.pending) api.googleTv('cancel');
+    return;
+  }
   if (key === 'left') moveTo(focus.row, focus.col - 1);
   else if (key === 'right') moveTo(focus.row, focus.col + 1);
   else if (key === 'up') moveRow(-1);
@@ -177,7 +182,68 @@ function tick() {
 }
 setInterval(tick, 1000);
 
+// Google TV: nabídka stažení, průběh a chyby.
+let tvStatus = { state: '', text: '', pending: false };
+let note = null; // { actions: [fn, fn], index }
+const NOTES = {
+  missing: (s) => ({
+    title: 'Opravdový Google TV',
+    text: 'Stáhne se přímo od Googlu (1,3 GB) a poběží vedle Windows, takže počítač můžeš dál používat. Potřebuje 14 GB místa na disku a aspoň 8 GB paměti.',
+    small: `Je to oficiální emulátor, který Google vydává pro vývojáře aplikací. Jeho licence s běžným domácím používáním nepočítá, takže se rozhodni sám. Celé znění: ${s.license.replace('https://', '')}`,
+    buttons: [['Souhlasím a stáhnout', () => api.googleTv('install')], ['Teď ne', () => api.googleTv('later')]],
+  }),
+  noaccel: (s) => ({
+    title: 'Google TV potřebuje virtualizaci',
+    text: `${s.text} Můžu ji zapnout, Windows se tě zeptají na svolení. Potom počítač restartuj.`,
+    small: 'Když to nepomůže ani po restartu, je virtualizace vypnutá v BIOSu. Jmenuje se tam Intel VT-x, AMD-V nebo SVM Mode.',
+    buttons: [['Zapnout', () => api.googleTv('accelerate')], ['Teď ne', () => {}]],
+  }),
+  restart: (s) => ({ title: 'Skoro hotovo', text: s.text, small: '', buttons: [['Rozumím', () => {}]] }),
+  error: (s) => ({
+    title: 'Google TV nejde spustit', text: s.text, small: '',
+    buttons: [['Zkusit znovu', () => (data.settings.googleTv === null ? api.googleTv('install') : api.open('googletv'))], ['Zavřít', () => {}]],
+  }),
+};
+function showNote({ title, text, small, buttons }) {
+  $('#googletv h2').textContent = title;
+  const [main, extra] = document.querySelectorAll('#googletv p');
+  main.textContent = text;
+  extra.textContent = small;
+  const els = document.querySelectorAll('#googletv button');
+  els.forEach((b, i) => {
+    b.hidden = !buttons[i];
+    if (buttons[i]) { [b.textContent] = buttons[i]; b.onclick = () => { note.index = i; noteKey('ok'); }; }
+    b.classList.toggle('focus', i === 0);
+  });
+  note = { actions: buttons.map((b) => b[1]), index: 0 };
+  $('#googletv').hidden = false;
+}
+function noteKey(key) {
+  if (key === 'left' || key === 'right') {
+    note.index = Math.max(0, Math.min(note.actions.length - 1, note.index + (key === 'right' ? 1 : -1)));
+    document.querySelectorAll('#googletv button').forEach((b, i) => b.classList.toggle('focus', i === note.index));
+  } else if (key === 'ok' || key === 'back') {
+    $('#googletv').hidden = true;
+    note.actions[key === 'ok' ? note.index : note.actions.length - 1]();
+  }
+}
 let toastTimer;
+api.on('googletv', (s) => {
+  const changed = s.state !== tvStatus.state;
+  tvStatus = s;
+  if (s.pending) {
+    $('#opening p').textContent = 'Google TV se spouští… Poprvé to může trvat pár minut.';
+    $('#opening').hidden = false;
+  } else if (!running) $('#opening').hidden = true;
+  const item = data && data.apps.find((a) => a.id === 'googletv');
+  if (item) {
+    item.desc = s.state === 'installing' ? s.text : s.state === 'missing' ? 'Opravdový Google TV s Obchodem Play. Stiskni OK a stáhni ho.' : 'Opravdový Google TV s Obchodem Play';
+    const now = rows[focus.row].tiles[focus.col].item;
+    if (now.id === 'googletv') $('#hero-desc').textContent = now.desc = item.desc;
+  }
+  if (NOTES[s.state] && (s.asked || (changed && s.state !== 'missing'))) showNote(NOTES[s.state](s));
+  else if (s.state === 'installing') $('#googletv').hidden = true;
+});
 api.on('data', (d) => { data = d; render(); });
 api.on('key', press);
 api.on('opening', (id) => {

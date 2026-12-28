@@ -162,7 +162,8 @@ function createWindowsInput() {
         SetWindowPos(hwnd, 0, b.x, b.y, b.width, b.height, 0x0004 | 0x0010 | 0x0040);
       }
     },
-    top: (hwnd) => SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040),
+    /** Nad hlavní panel, ale bez převzetí klávesnice. */
+    top: (hwnd) => SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040),
 
     homePressed: () => (GetAsyncKeyState(VK.browserhome) & 0x8000) !== 0,
     sleep: () => SetSuspendState(false, false, false),

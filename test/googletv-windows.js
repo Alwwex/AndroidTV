@@ -1,51 +1,107 @@
 'use strict';
-// Zkouška opravdového Google TV na Windows: stáhne ho, spustí a ovládá. Trvá několik minut.
+// Zkouška opravdového Google TV na Windows přes celou aplikaci: souhlas a stažení, spuštění,
+// ovládání z „mobilu“, přepnutí do Edge a zpět, druhé spuštění. Trvá několik minut.
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
+const WebSocket = require('ws');
 const { GoogleTv } = require('../src/googletv');
 const { createInput } = require('../src/input');
 
 const shots = path.resolve('dist/shots');
 fs.mkdirSync(shots, { recursive: true });
-const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const dir = process.env.TELEVIZE_GTV_DIR || 'D:\\gtv';
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'televize-'));
+const env = { ...process.env, TELEVIZE_DATA: data, TELEVIZE_GTV_DIR: dir };
 const input = createInput();
-const desktop = (name) => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, `${name}.png`)}'); \"$($b.Width)x$($b.Height)\"`], { encoding: 'utf8' }).trim();
+const started = Date.now();
+const log = (...a) => console.log(`[${Math.round((Date.now() - started) / 1000)} s]`, ...a);
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+async function until(what, fn, ms = 30000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try { const v = await fn(); if (v) return v; } catch { /* ještě ne */ }
+    if (Date.now() > end) throw new Error(`Nedočkal jsem se: ${what}`);
+    await wait(250);
+  }
+}
+const screenshot = (name) => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, `${name}.png`)}')`]);
+const tv = new GoogleTv({ dir, input });
+const focus = async () => (/mCurrentFocus=.*?(\S+\/\S+)}/.exec((await tv.adb('shell', 'dumpsys window')).out) || [])[1] || '';
+
+async function connect() {
+  const { token } = await until('nastavení', () => JSON.parse(fs.readFileSync(path.join(data, 'nastaveni.json'), 'utf8')));
+  const phone = { state: null };
+  const ws = await until('ovladač', () => new Promise((resolve, reject) => {
+    const s = new WebSocket('ws://127.0.0.1:8420/ws');
+    s.on('error', reject);
+    s.on('open', () => s.send(JSON.stringify({ t: 'auth', token })));
+    s.on('message', (m) => { const msg = JSON.parse(m); if (msg.t === 'state') phone.state = msg; else log('zpráva', msg); resolve(s); });
+  }));
+  phone.send = (m) => ws.send(JSON.stringify(m));
+  phone.current = (id, ms) => until(`na televizi je ${id}`, () => (phone.state.current || {}).id === id, ms);
+  return phone;
+}
+const launch = () => spawn(path.resolve('node_modules/electron/dist/electron.exe'), ['.'], { env, stdio: 'inherit' });
 
 (async () => {
-  let last = '';
-  const started = Date.now();
-  const tv = new GoogleTv({
-    dir: process.env.TELEVIZE_GTV_DIR || 'D:\\gtv',
-    input,
-    extraArgs: (process.env.TELEVIZE_GTV_ARGS || '').split(' ').filter(Boolean),
-    onChange() { const t = `${tv.status.state} ${tv.status.text}`; if (t !== last && !/[1-9] %/.test(t)) console.log(`${Math.round((Date.now() - started) / 1000)} s`, t); last = t; },
-  });
-  await tv.install();
-  const size = desktop('0-plocha');
-  const [w, h] = size.split('x').map(Number);
-  console.log('Obrazovka', size);
-  tv.show({ x: 0, y: 0, width: w, height: h });
-  const starting = tv.start();
-  await wait(30000);
-  console.log('Okna', JSON.stringify(input.windows().filter((x) => x.title && x.visible).map((x) => ({ ...x, rect: input.rect(x.hwnd) }))));
-  desktop('1-start');
-  await starting;
-  console.log(tv.log.slice(-2500));
-  if (!tv.running) process.exit(1);
-  await wait(40000);
-  desktop('2-domu');
-  console.log('Okna', JSON.stringify(input.windows().filter((x) => x.title && x.visible).map((x) => ({ ...x, rect: input.rect(x.hwnd) }))));
-  console.log((await tv.adb('shell', 'dumpsys window | grep -E mCurrentFocus; pm list packages | grep -E "vending|tvlauncher|tv.remote|netflix|youtube|setupwraith|widevine"; wm size; getprop ro.build.version.release')).out);
-  for (const k of ['down', 'right', 'right']) { tv.key(k); await wait(700); }
-  desktop('3-sipky');
-  tv.key('home'); await wait(3000);
-  await tv.adb('shell', 'am start -a android.intent.action.VIEW -d market://details?id=com.netflix.ninja');
+  let app = launch();
+  let phone = await connect();
+  await wait(4000);
+  screenshot('1-nabidka');
+  phone.send({ t: 'key', k: 'ok' });
+  log('souhlas a stahování');
+  await wait(9000);
+  screenshot('2-stahovani');
+  await phone.current('googletv', 9 * 60000);
+  log('Google TV je na televizi');
+  await wait(25000);
+  screenshot('3-google-tv');
+  const foreground = input.foreground();
+  const home = await focus();
+  log('obrazovka', home);
+
+  await tv.adb('shell', 'am start -a android.settings.SETTINGS');
+  await until('nastavení Androidu', async () => /settings/i.test(await focus()));
+  await wait(2000);
+  for (const k of ['down', 'down', 'ok']) { phone.send({ t: 'key', k }); await wait(900); }
+  screenshot('4-sipky');
+  phone.send({ t: 'key', k: 'home' });
+  await until('Domů v Google TV', async () => !/settings/i.test(await focus()));
+  assert.equal(input.foreground(), foreground, 'ovládání z mobilu nesmí přepnout aktivní okno');
+  log('šipky a Domů v pořádku');
+
+  phone.send({ t: 'open', id: 'web' });
+  await phone.current('web');
+  await wait(8000);
+  screenshot('5-edge');
+  phone.send({ t: 'key', k: 'home' });
+  await phone.current('googletv', 15000);
+  await wait(4000);
+  screenshot('6-zpet-v-google-tv');
+  phone.send({ t: 'open', id: 'prehled' });
+  await until('přehled', () => phone.state.current === null);
+  await wait(3500);
+  screenshot('7-prehled');
+  log('přepínání v pořádku');
+
+  const again = Date.now();
+  execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' });
+  await wait(2000);
+  app = launch();
+  phone = await connect();
+  await phone.current('googletv', 5 * 60000);
+  log('druhé spuštění trvalo', Math.round((Date.now() - again) / 1000), 's');
   await wait(15000);
-  desktop('4-obchod');
-  console.log((await tv.adb('shell', 'dumpsys window | grep -E mCurrentFocus')).out);
-  const t = Date.now();
-  await tv.stop();
-  console.log('Vypnuto za', Date.now() - t, 'ms', tv.status);
+  screenshot('8-podruhe');
+  for (const c of ['getprop persist.sys.locale', 'getprop ro.product.locale', 'settings put system system_locales cs-CZ; settings get system system_locales', 'cmd locale help 2>&1 | head -30', 'pm list packages | grep -iE "netflix|youtube|remote|drm"', 'dumpsys media.drm 2>&1 | head -20', 'free -m']) log(c, '\n', (await tv.adb('shell', c)).out.trim());
+  log('HOTOVO');
+  execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' });
   process.exit(0);
-})().catch((err) => { console.error(err); process.exit(1); });
+})().catch((err) => {
+  try { screenshot('chyba'); } catch { /* nevadí */ }
+  console.error(err);
+  process.exit(1);
+});

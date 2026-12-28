@@ -9,35 +9,53 @@ const TYPING_KEYS = new Set(['backspace', 'tab']);
 const number = (v, max) => (Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 
 class Controller {
-  constructor({ config, input, external, launcher, power, onChange }) {
-    Object.assign(this, { config, input, external, launcher, power, onChange });
+  constructor({ config, input, external, launcher, googleTv, power, onChange }) {
+    Object.assign(this, { config, input, external, launcher, googleTv, power, onChange });
+    this.swipe = { x: 0, y: 0 };
   }
 
   apps() { return allApps(this.config.data); }
 
   state() {
-    const { current } = this.external;
+    const tv = this.googleTv;
+    const current = this.external.current || (tv.visible ? { id: 'googletv', name: 'Google TV' } : null);
+    const apps = this.apps().map(({ id, name, color, row, hidden, custom }) => ({ id, name, color, row, hidden, custom: !!custom }));
+    // Když je hlavní Google TV, dostane se člověk na náš přehled aplikací odsud.
+    if (tv.installed) apps.unshift({ id: 'prehled', name: 'Přehled aplikací', color: '#39415a', row: 'Filmy a videa', hidden: false, custom: false });
     return {
       t: 'state',
       visible: this.launcher.isVisible(),
       current: current ? { id: current.id, name: current.name } : null,
-      apps: this.apps().map(({ id, name, color, row, hidden, custom }) => ({ id, name, color, row, hidden, custom: !!custom })),
+      apps,
     };
   }
 
   async home() {
-    this.launcher.show();
     if (this.external.current) {
+      this.launcher.show();
       await this.external.close();
-      if (!this.opening) this.launcher.show();
-    }
+      if (!this.opening) this.launcher.base();
+    } else if (this.googleTv.visible) this.googleTv.key('home');
+    else this.launcher.base();
     this.onChange();
   }
 
   async open(id) {
+    if (id === 'prehled') {
+      await this.external.close();
+      this.launcher.show();
+      this.onChange();
+      return null;
+    }
     const app = this.apps().find((a) => a.id === id);
     if (!app) return 'Tahle aplikace už neexistuje.';
     if (this.opening) return null;
+    if (app.id === 'googletv') {
+      await this.external.close();
+      this.launcher.openGoogleTv();
+      this.onChange();
+      return null;
+    }
     this.opening = true;
     try {
       // Televize je zobrazená i pod aplikací, takže po zavření není vidět plocha.
@@ -57,6 +75,8 @@ class Controller {
 
   async key(name) {
     if (name === 'home') return this.home();
+    const inGoogleTv = !this.external.current && this.googleTv.visible;
+    if (inGoogleTv && !['volup', 'voldown', 'mute'].includes(name)) { this.googleTv.key(name); return null; }
     if (SYSTEM_KEYS.has(name)) { this.input.key(name); return null; }
     const app = this.external.current;
     if (!app) {
@@ -72,7 +92,24 @@ class Controller {
     return null;
   }
 
+  /** Google TV myš nepoužívá, takže tahy po touchpadu měníme na šipky. */
+  #gesture(msg) {
+    if (msg.t === 'click') { this.googleTv.key('ok'); return; }
+    if (msg.t === 'scroll') { this.googleTv.key(number(msg.dy, 1) > 0 ? 'up' : 'down'); return; }
+    const s = this.swipe;
+    s.x += number(msg.dx, 400);
+    s.y += number(msg.dy, 400);
+    if (Math.max(Math.abs(s.x), Math.abs(s.y)) < 160) return;
+    if (Math.abs(s.x) > Math.abs(s.y)) this.googleTv.key(s.x > 0 ? 'right' : 'left');
+    else this.googleTv.key(s.y > 0 ? 'down' : 'up');
+    s.x = 0; s.y = 0;
+  }
+
   async handle(msg) {
+    if (!this.external.current && this.googleTv.visible) {
+      if (['move', 'click', 'scroll'].includes(msg.t)) { this.#gesture(msg); return null; }
+      if (msg.t === 'text') { this.googleTv.text(String(msg.v || '').slice(0, 500)); return null; }
+    }
     switch (msg.t) {
       case 'key': return this.key(String(msg.k));
       case 'open': return this.open(String(msg.id));
