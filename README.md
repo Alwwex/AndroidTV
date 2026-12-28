@@ -1,15 +1,26 @@
 # Televize
 
-Aplikace pro počítač s Windows 10/11, která z televize připojené přes HDMI udělá něco jako Android TV: velká domovská obrazovka s YouTube, Netflixem, iVysíláním a dalšími, ovládaná mobilem.
+Aplikace pro počítač s Windows 10/11, která na televizi připojenou přes HDMI pustí **opravdový Google TV 13** i s Obchodem Play. Běží vedle Windows, takže počítač můžeš dál používat, a ovládá se mobilem.
 
-Není to opravdový Android, takže nejdou instalovat aplikace z Obchodu Play. Jde ale přidat jakýkoli web a jakýkoli program z počítače.
+K tomu má vlastní přehled služeb (YouTube, Netflix, iVysílání…), které se otevírají v Microsoft Edge. Hodí se na ty, které v Google TV na počítači nejdou.
 
 ## Instalace
 
 1. Na GitHubu otevři záložku **Actions**, klikni na poslední běh se zelenou fajfkou a dole stáhni **Televize-Instalace**.
 2. Rozbal zip a spusť `Televize-Instalace.exe`. Windows ukáže modré okno, protože aplikace není podepsaná (certifikát se platí). Klikni na **Další informace** a **Přesto spustit**.
 3. Až se Windows zeptá na bránu firewall, povol **privátní sítě**. Bez toho se mobil nepřipojí.
-4. Naskenuj mobilem QR kód na televizi. Stránku si ulož na plochu mobilu a máš ovladač.
+4. Na televizi se objeví nabídka Google TV. Potvrď ji klávesou Enter a nech ho stáhnout (1,3 GB).
+5. Naskenuj mobilem QR kód na televizi. Stránku si ulož na plochu mobilu a máš ovladač. Kód najdeš i pravým tlačítkem na ikoně u hodin → **Připojit mobil**.
+6. V Google TV se přihlas ke Google účtu a stáhni si aplikace z Obchodu Play.
+
+## Google TV
+
+- Je to oficiální emulátor od Googlu. Aplikace ho stáhne přímo od Googlu, v instalátoru není. Google ho vydává pro vývojáře a jeho [licence](https://developer.android.com/studio/terms) ho povoluje jen k vývoji aplikací, ne k běžnému sledování.
+- Potřebuje 14 GB místa na disku, aspoň 8 GB paměti (z toho si vezme 2 až 4 GB) a zapnutou virtualizaci. Když virtualizace chybí, aplikace ji nabídne zapnout.
+- Placené služby v něm kvůli ochraně videa nemusí jít nebo hrají v horší kvalitě. Ty si pusť z přehledu aplikací, kde běží v Edge.
+- Psaní z mobilu do Google TV neumí háčky a čárky, takže z „kůň“ bude „kun“. Vyhledávání to nevadí.
+- Na přehled aplikací se dostaneš v mobilu: Aplikace → Přehled aplikací. Co se ukáže jako první, změníš v **Nastavení → Po zapnutí ukázat**.
+- Odstraníš ho pravým tlačítkem na ikoně u hodin → **Odstranit Google TV z počítače**. Udělej to před odinstalováním aplikace, jinak na disku zůstane.
 
 ## Zapnutí po výběru HDMI
 
@@ -50,4 +61,5 @@ npm start          # spustí aplikaci
 npm test           # testy logiky a ovladače
 npm run dist       # instalátor do dist/ (na Windows)
 npm run test:windows   # zkouška sestavené aplikace na Windows
+node test/googletv-windows.js   # zkouška s opravdovým Google TV (stáhne 1,3 GB)
 ```

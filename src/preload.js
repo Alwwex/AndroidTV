@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = ['data', 'key', 'opening', 'opened', 'current', 'toast', 'paired', 'googletv'];
+const CHANNELS = ['data', 'key', 'opening', 'opened', 'current', 'toast', 'paired', 'googletv', 'phone'];
 
 contextBridge.exposeInMainWorld('televize', {
   data: () => ipcRenderer.invoke('data'),

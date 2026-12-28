@@ -189,7 +189,7 @@ const NOTES = {
   missing: (s) => ({
     title: 'Opravdový Google TV',
     text: 'Stáhne se přímo od Googlu (1,3 GB) a poběží vedle Windows, takže počítač můžeš dál používat. Potřebuje 14 GB místa na disku a aspoň 8 GB paměti.',
-    small: `Je to oficiální emulátor, který Google vydává pro vývojáře aplikací. Jeho licence s běžným domácím používáním nepočítá, takže se rozhodni sám. Celé znění: ${s.license.replace('https://', '')}`,
+    small: `Je to oficiální emulátor, který Google vydává pro vývojáře aplikací. Jeho licence ho povoluje jen k vývoji, ne k běžnému domácímu sledování, takže je na tobě, jestli ho chceš. Celé znění: ${s.license.replace('https://', '')}`,
     buttons: [['Souhlasím a stáhnout', () => api.googleTv('install')], ['Teď ne', () => api.googleTv('later')]],
   }),
   noaccel: (s) => ({
@@ -246,6 +246,7 @@ api.on('googletv', (s) => {
 });
 api.on('data', (d) => { data = d; render(); });
 api.on('key', press);
+api.on('phone', () => { wake(); $('#phone').hidden = false; });
 api.on('opening', (id) => {
   wake();
   $('#phone').hidden = true;

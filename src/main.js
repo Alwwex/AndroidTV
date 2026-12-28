@@ -310,6 +310,7 @@ async function main() {
     if (!tray) return;
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Zobrazit na televizi', click: () => controller.home() },
+      { label: 'Připojit mobil (QR kód)', click: async () => { await external.close(); launcher.show(); launcher.send('phone'); changed(); } },
       { label: 'Skrýt', click: () => stopAndHide() },
       { type: 'separator' },
       { label: 'Přidat program z počítače…', click: () => addProgram() },
