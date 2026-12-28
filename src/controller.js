@@ -27,7 +27,10 @@ class Controller {
 
   async home() {
     this.launcher.show();
-    await this.external.close();
+    if (this.external.current) {
+      await this.external.close();
+      if (!this.opening) this.launcher.show();
+    }
     this.onChange();
   }
 

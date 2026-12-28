@@ -28,6 +28,7 @@ async function main() {
   let ready = false;
   let tv = null; // připojená televize, nebo null
   let wanted = false; // má být domovská obrazovka vidět?
+  let topmost = false;
   let lostTimer = null;
   let blocker = null;
   let server = null;
@@ -56,14 +57,22 @@ async function main() {
       if (ready) {
         if (!win.isVisible()) win.show();
         win.setFullScreen(true);
-        // Bez tohohle nechávají Windows po zavření aplikace svítit hlavní panel.
         this.onTop(true);
         win.focus();
-        if (input.supported) input.focus(Number(win.getNativeWindowHandle().readBigUInt64LE()));
+        if (input.supported) {
+          const hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE());
+          input.focus(hwnd);
+          // Windows po zavření aplikace vytáhnou nahoru hlavní panel, a to se zpožděním.
+          for (const delay of [0, 300, 1000, 2500]) {
+            setTimeout(() => {
+              if (wanted && topmost && !external.current) input.raise(hwnd, this.bounds().physical);
+            }, delay);
+          }
+        }
       }
       updateBlocker();
     },
-    onTop: (on) => win.setAlwaysOnTop(on, 'screen-saver'),
+    onTop(on) { topmost = on; win.setAlwaysOnTop(on, 'screen-saver'); },
     hide() {
       wanted = false;
       this.onTop(false);

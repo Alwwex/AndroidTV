@@ -97,7 +97,7 @@ const site = http.createServer((req, res) => {
 
     send({ t: 'key', k: 'home' });
     await until('návrat domů', () => state.current === null);
-    await wait(1500);
+    await wait(3500);
     const corner = Number(screenshot('3-zpet-doma')); // jas dole, kde bývá hlavní panel
     assert.ok(corner < 150, `domovskou obrazovku překrývá hlavní panel (jas ${corner})`);
 

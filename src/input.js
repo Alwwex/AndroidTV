@@ -127,6 +127,8 @@ function createWindowsInput() {
       ShowWindow(hwnd, 9);
       return SetWindowPos(hwnd, 0, b.x, b.y, b.width, b.height, 0x0004 | 0x0040);
     },
+    /** Přesně přes celou obrazovku a nad hlavní panel (HWND_TOPMOST). */
+    raise: (hwnd, b) => SetWindowPos(hwnd, -1, b.x, b.y, b.width, b.height, 0x0040),
 
     homePressed: () => (GetAsyncKeyState(VK.browserhome) & 0x8000) !== 0,
     sleep: () => SetSuspendState(false, false, false),
@@ -140,7 +142,7 @@ function createNullInput() {
   return {
     supported: false, key: no, text: no, move: no, parkCursor: no, click: no, scroll: no,
     cursor: () => ({ x: 0, y: 0 }), foreground: () => 0, focus: no, findWindow: () => 0, exists: no,
-    rect: () => ({ x: 0, y: 0, width: 0, height: 0 }), hasCaption: no, place: no, homePressed: no, sleep: no,
+    rect: () => ({ x: 0, y: 0, width: 0, height: 0 }), hasCaption: no, place: no, raise: no, homePressed: no, sleep: no,
   };
 }
 
