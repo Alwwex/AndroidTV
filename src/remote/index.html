@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Televize">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Televize</title>
+<link rel="stylesheet" href="remote.css">
+</head>
+<body>
+<header>
+  <p id="status" role="status">Připojuji…</p>
+  <button id="power" aria-label="Vypnutí počítače"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button>
+</header>
+
+<main>
+  <section id="tab-keys">
+    <div id="dpad">
+      <button data-key="up" data-repeat aria-label="Nahoru"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+      <button data-key="left" data-repeat aria-label="Doleva"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button data-key="ok" id="ok">OK</button>
+      <button data-key="right" data-repeat aria-label="Doprava"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button data-key="down" data-repeat aria-label="Dolů"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+  </section>
+  <section id="tab-pad" hidden>
+    <div id="pad"><p>Táhni prstem = myš<br>Klepni = kliknutí<br>Dva prsty = posouvání</p></div>
+  </section>
+  <section id="tab-apps" hidden>
+    <div id="apps"></div>
+    <form id="add">
+      <h2>Přidat web</h2>
+      <input name="name" placeholder="Název" maxlength="40" required autocomplete="off">
+      <input name="url" placeholder="Adresa, třeba www.csfd.cz" required inputmode="url" autocapitalize="off" autocomplete="off">
+      <button>Přidat</button>
+    </form>
+    <button id="edit">Upravit seznam</button>
+  </section>
+</main>
+
+<div id="controls">
+  <div class="row">
+    <button data-key="back"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 5 5"/></svg>Zpět</button>
+    <button data-key="home"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Domů</button>
+    <button data-key="playpause"><svg viewBox="0 0 24 24"><path d="M5 5v14l8-7zM16 5v14M20 5v14"/></svg>Přehrát</button>
+  </div>
+  <div class="row">
+    <button data-key="voldown" data-repeat><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 12h5"/></svg>Tišeji</button>
+    <button data-key="mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5"/></svg>Ztlumit</button>
+    <button data-key="volup" data-repeat><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 12h5M18.5 9.5v5"/></svg>Hlasitěji</button>
+  </div>
+  <form id="type" class="row">
+    <input name="text" placeholder="Napsat text na televizi" autocomplete="off" autocapitalize="off" enterkeyhint="send">
+    <button type="button" data-key="backspace" data-repeat aria-label="Smazat znak"><svg viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6zM12 10l4 4M16 10l-4 4"/></svg></button>
+    <button aria-label="Odeslat text"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </form>
+</div>
+
+<nav>
+  <button data-tab="keys" aria-current="true">Ovladač</button>
+  <button data-tab="pad">Myš</button>
+  <button data-tab="apps">Aplikace</button>
+</nav>
+
+<dialog id="power-menu">
+  <h2>Počítač</h2>
+  <button data-power="sleep">Uspat</button>
+  <button data-power="shutdown">Vypnout</button>
+  <button data-power="">Zrušit</button>
+</dialog>
+<div id="lost" hidden><p></p><button>Zkusit znovu</button></div>
+<div id="toast" role="alert" hidden></div>
+<script src="remote.js"></script>
+</body>
+</html>

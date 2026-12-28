@@ -1,0 +1,56 @@
+{
+  "name": "televize",
+  "productName": "Televize",
+  "version": "1.0.0",
+  "description": "Televizní domovská obrazovka pro PC připojené k TV přes HDMI, ovládaná mobilem nebo ovladačem.",
+  "author": "alwwex",
+  "license": "MIT",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "test:windows": "node test/windows-smoke.js"
+  },
+  "dependencies": {
+    "koffi": "^3.5.1",
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "cz.alwwex.televize",
+    "productName": "Televize",
+    "files": [
+      "src/**",
+      "assets/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@koromix/**",
+      "node_modules/koffi/**"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Televize-Instalace.exe",
+      "shortcutName": "Televize",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

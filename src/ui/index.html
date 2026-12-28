@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>Televize</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wash"></div>
+<header>
+  <div id="hero">
+    <h1 id="hero-name"></h1>
+    <p id="hero-desc"></p>
+  </div>
+  <aside id="pair" hidden>
+    <img alt="QR kód pro spárování mobilu">
+    <p>Naskenuj mobilem<br>a máš ovladač</p>
+  </aside>
+  <div id="clock"><time></time><span></span></div>
+</header>
+<main id="rows"></main>
+
+<div id="phone" class="overlay" hidden>
+  <div class="card">
+    <img alt="QR kód pro spárování mobilu">
+    <div>
+      <h2>Mobil jako ovladač</h2>
+      <ol>
+        <li>Připoj mobil na stejnou Wi‑Fi jako počítač.</li>
+        <li>Naskenuj kód fotoaparátem a otevři odkaz.</li>
+        <li>Ulož si stránku na plochu mobilu.</li>
+      </ol>
+      <p id="phone-address"></p>
+    </div>
+  </div>
+</div>
+<div id="opening" class="overlay" hidden><p></p></div>
+<div id="ambient" hidden><time></time><span></span></div>
+<div id="toast" role="alert" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
