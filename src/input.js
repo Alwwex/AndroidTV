@@ -162,6 +162,11 @@ function createWindowsInput() {
         SetWindowPos(hwnd, 0, b.x, b.y, b.width, b.height, 0x0004 | 0x0010 | 0x0040);
       }
     },
+    /** Kliknutí ani zobrazení z okna neudělá aktivní okno. */
+    noActivate(hwnd) {
+      const style = GetWindowLongW(hwnd, -20);
+      if (!(style & 0x08000000)) SetWindowLongW(hwnd, -20, style | 0x08000000);
+    },
     /** Nad hlavní panel, ale bez převzetí klávesnice. */
     top: (hwnd) => SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040),
 

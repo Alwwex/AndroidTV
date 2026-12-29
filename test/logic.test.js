@@ -11,6 +11,7 @@ const { loadConfig } = require('../src/config');
 const { browserArgs } = require('../src/external');
 const { pickLanIp } = require('../src/server');
 const { pickDir, shellText } = require('../src/googletv');
+const { textKeys, addToRamdisk, qemuArgs, ramMb } = require('../src/isotv');
 
 test('adresy z mobilu: jen web, nic nebezpečného', () => {
   assert.equal(normalizeUrl('www.csfd.cz'), 'https://www.csfd.cz/');
@@ -96,4 +97,21 @@ test('Google TV: bezpečný text a cesta bez diakritiky', () => {
   assert.equal(pickDir('C:\\Users\\jan\\x', 'F'), 'C:\\Users\\jan\\x');
   assert.equal(pickDir('C:\\Users\\Jiří\\x', 'F'), 'F');
   assert.equal(pickDir('C:\\Users\\Jan Novak\\x', 'F'), 'F');
+});
+
+test('Android TV z ISO: klávesy, ramdisk a paměť', () => {
+  assert.deepEqual(textKeys('Kůň 1?'), [['shift', 'k'], ['u'], ['n'], ['spc'], ['1'], ['shift', 'slash']]);
+  assert.deepEqual(textKeys('\n\u0007'), []);
+  assert.equal(ramMb(500), 1024);
+  assert.equal(ramMb(undefined, 8 * 1024 ** 3), 3072);
+  assert.equal(ramMb(undefined, 7.8 * 1024 ** 3), 3072); // část paměti si bere grafika
+  assert.equal(ramMb(undefined, 4 * 1024 ** 3), 2048);
+  assert.equal(ramMb(4096, 4 * 1024 ** 3), 4096);
+  const out = addToRamdisk(Buffer.from('abcde'), Buffer.from('echo ahoj\n'));
+  assert.equal(out.subarray(0, 8).toString(), 'abcde\0\0\0');
+  const cpio = require('node:zlib').gunzipSync(out.subarray(8)).toString();
+  assert.ok(cpio.startsWith('070701') && cpio.includes('scripts/9-televize\0') && cpio.includes('echo ahoj') && cpio.includes('TRAILER!!!'));
+  const args = qemuArgs({ dir: 'D:\\tv', iso: 'D:\\a,b.iso', ram: 1536, width: 1920, height: 1080, pipe: 'x' });
+  assert.ok(args.includes('file=D:/a,,b.iso,if=virtio,format=raw,readonly=on'));
+  assert.ok(!args.join(' ').includes('hostfwd'), 'zvenku se do Androidu nesmí nikdo připojit');
 });

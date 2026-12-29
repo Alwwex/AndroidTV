@@ -21,7 +21,8 @@ class Controller {
     const current = this.external.current || (tv.visible ? { id: 'googletv', name: 'Google TV' } : null);
     const apps = this.apps().map(({ id, name, color, row, hidden, custom }) => ({ id, name, color, row, hidden, custom: !!custom }));
     // Když je hlavní Google TV, dostane se člověk na náš přehled aplikací odsud.
-    if (tv.installed) apps.unshift({ id: 'prehled', name: 'Přehled aplikací', color: '#39415a', row: 'Filmy a videa', hidden: false, custom: false });
+    if (tv.iso) apps.length = 0; // s vlastním ISO je na televizi jen Android TV
+    else if (tv.installed) apps.unshift({ id: 'prehled', name: 'Přehled aplikací', color: '#39415a', row: 'Filmy a videa', hidden: false, custom: false });
     return {
       t: 'state',
       visible: this.launcher.isVisible(),

@@ -22,6 +22,7 @@ const settingItems = (s) => [
 ].filter(Boolean).map((i) => ({ ...i, setting: true, color: '#39415a' }));
 
 function render() {
+  document.body.classList.toggle('iso', data.settings.iso); // s vlastním ISO je vidět jen Android TV
   const groups = new Map();
   for (const app of data.apps) {
     if (!groups.has(app.row)) groups.set(app.row, []);
@@ -132,7 +133,7 @@ function press(key) {
   if (!$('#googletv').hidden) { noteKey(key); return; }
   if (!$('#phone').hidden) { if (key === 'back' || key === 'ok') $('#phone').hidden = true; return; }
   if (!$('#opening').hidden) {
-    if (key === 'back' && tvStatus.pending) api.googleTv('cancel');
+    if (key === 'back' && tvStatus.pending && !tvStatus.iso) api.googleTv('cancel');
     return;
   }
   if (key === 'left') moveTo(focus.row, focus.col - 1);
@@ -186,21 +187,26 @@ setInterval(tick, 1000);
 let tvStatus = { state: '', text: '', pending: false };
 let note = null; // { actions: [fn, fn], index }
 const NOTES = {
-  missing: (s) => ({
+  missing: (s) => (s.iso ? {
+    title: 'Android TV z tvého ISO',
+    text: 'Chybí už jen QEMU, program, ve kterém ISO poběží vedle Windows. Nainstaluju ho přes winget (190 MB) a Windows se tě zeptají na svolení.',
+    small: 'QEMU je zdarma a s otevřeným kódem.',
+    buttons: [['Nainstalovat', () => api.googleTv('install')], ['Teď ne', () => api.googleTv('later')]],
+  } : {
     title: 'Opravdový Google TV',
     text: 'Stáhne se přímo od Googlu (1,3 GB) a poběží vedle Windows, takže počítač můžeš dál používat. Potřebuje 14 GB místa na disku a aspoň 8 GB paměti.',
     small: `Je to oficiální emulátor, který Google vydává pro vývojáře aplikací. Jeho licence ho povoluje jen k vývoji, ne k běžnému domácímu sledování, takže je na tobě, jestli ho chceš. Celé znění: ${s.license.replace('https://', '')}`,
     buttons: [['Souhlasím a stáhnout', () => api.googleTv('install')], ['Teď ne', () => api.googleTv('later')]],
   }),
   noaccel: (s) => ({
-    title: 'Google TV potřebuje virtualizaci',
+    title: `${s.iso ? 'Android TV' : 'Google TV'} potřebuje virtualizaci`,
     text: `${s.text} Můžu ji zapnout, Windows se tě zeptají na svolení. Potom počítač restartuj.`,
     small: 'Když to nepomůže ani po restartu, je virtualizace vypnutá v BIOSu. Jmenuje se tam Intel VT-x, AMD-V nebo SVM Mode.',
     buttons: [['Zapnout', () => api.googleTv('accelerate')], ['Teď ne', () => {}]],
   }),
   restart: (s) => ({ title: 'Skoro hotovo', text: s.text, small: '', buttons: [['Rozumím', () => {}]] }),
   error: (s) => ({
-    title: 'Google TV nejde spustit', text: s.text, small: '',
+    title: `${s.iso ? 'Android TV' : 'Google TV'} nejde spustit`, text: s.text, small: '',
     buttons: [['Zkusit znovu', () => (data.settings.googleTv === null ? api.googleTv('install') : api.open('googletv'))], ['Zavřít', () => {}]],
   }),
 };
@@ -232,7 +238,7 @@ api.on('googletv', (s) => {
   const changed = s.state !== tvStatus.state;
   tvStatus = s;
   if (s.pending) {
-    $('#opening p').textContent = 'Google TV se spouští… Poprvé to může trvat pár minut.';
+    $('#opening p').textContent = s.iso ? 'Android TV se spouští… Poprvé to může trvat pár minut.' : 'Google TV se spouští… Poprvé to může trvat pár minut.';
     $('#opening').hidden = false;
   } else if (!running) $('#opening').hidden = true;
   const item = data && data.apps.find((a) => a.id === 'googletv');

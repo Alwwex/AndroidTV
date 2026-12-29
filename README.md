@@ -22,6 +22,17 @@ K tomu má vlastní přehled služeb (YouTube, Netflix, iVysílání…), které
 - Na přehled aplikací se dostaneš v mobilu: Aplikace → Přehled aplikací. Co se ukáže jako první, změníš v **Nastavení → Po zapnutí ukázat**.
 - Odstraníš ho pravým tlačítkem na ikoně u hodin → **Odstranit Google TV z počítače**. Udělej to před odinstalováním aplikace, jinak na disku zůstane.
 
+## Vlastní ISO s Android TV
+
+Místo emulátoru od Googlu jde pustit vlastní ISO typu Android‑x86. Vyzkoušené je `Nexus-Player-16-GTV.iso` (Android 16).
+
+- Pravým tlačítkem na ikonu u hodin → **Použít vlastní ISO s Android TV**. Běží v programu QEMU, který aplikace nabídne nainstalovat.
+- Paměť: Android dostane 3 GB, na počítači s méně než 8 GB jen 2 GB. Mění se v `nastaveni.json` položkou `isoRam`. S 1536 MB se po přihlášení ke Googlu zasekával, s 512 MB nenaběhl.
+- Video jde nejvýš v 1080p30 nebo 720p60, dekóduje ho procesor. Vyšší rozlišení by nestíhal, tak ho aplikacím ani nenabízí.
+- **Na jiný počítač:** `npm run balicek -- <iso> <složka s QEMU>` udělá složku `dist/Televize-prenosna` (2,3 GB) se vším potřebným. Zkopíruj ji na flashku a na druhém počítači spusť `SPUSTIT.cmd`. Tvoje přihlášení v ní není. Postup krok za krokem je v [NAVOD.md](NAVOD.md).
+- ISO se nemění a není součástí repozitáře. Aplikace při startu vynechá dva jeho skripty: jeden odpojuje disk s daty, druhý instaluje root.
+- **Tohle ISO nespouštěj přímo na počítači** (z flashky). Jeho skript `mount.sh` připojí k zápisu všechny disky s Windows, které najde. V QEMU na ně nevidí.
+
 ## Zapnutí po výběru HDMI
 
 - Aplikace se spouští s Windows a čeká na televizi. Jakmile se televize objeví na HDMI, roztáhne se na ni přes celou obrazovku.

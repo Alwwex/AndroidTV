@@ -14,13 +14,15 @@ const { startServer, pickLanIp } = require('./server');
 const { startCec } = require('./cec');
 const { makeCustom } = require('./apps');
 const { GoogleTv, pickDir, LICENSE_URL } = require('./googletv');
+const { IsoTv, findBundle } = require('./isotv');
+const fs = require('node:fs');
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const GOOGLE_TV_IDLE = 30 * 60000; // bez televize ho po půl hodině vypneme, ať nezabírá paměť
 const TV_LOST_DELAY = 5000; // krátké zablikání HDMI nesmí ukončit film
 
 if (process.env.TELEVIZE_DATA) app.setPath('userData', process.env.TELEVIZE_DATA);
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock() || process.argv.includes('--ukoncit')) app.quit();
 else app.whenReady().then(main).catch((err) => { dialog.showErrorBox('Televize se nespustila', String(err.stack || err)); app.exit(1); });
 
 async function main() {
@@ -77,7 +79,7 @@ async function main() {
       if (!wanted) this.show();
       this.onTop(false);
       googleTv.show(this.bounds().physical);
-      if (hadFocus && googleTv.hwnd) input.focus(googleTv.hwnd);
+      if (hadFocus) input.focus(iso ? hwnd() : googleTv.hwnd);
       sendGoogleTv();
       changed();
     },
@@ -127,13 +129,18 @@ async function main() {
   const hwnd = () => (input.supported ? Number(win.getNativeWindowHandle().readBigUInt64LE()) : -1);
 
   // --- Google TV -----------------------------------------------------------------
-  const googleTv = new GoogleTv({
+  const bundle = findBundle(process.env.TELEVIZE_BALICEK || path.dirname(process.execPath));
+  const iso = config.data.iso && fs.existsSync(config.data.iso) ? config.data.iso : bundle && bundle.iso;
+  const tvDir = process.env.TELEVIZE_GTV_DIR || config.data.tvDir
+      || pickDir(path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'Televize-GoogleTV'), 'C:\\ProgramData\\Televize-GoogleTV');
+  const tvOptions = {
     input,
-    dir: process.env.TELEVIZE_GTV_DIR
-      || pickDir(path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'Televize-GoogleTV'), 'C:\\ProgramData\\Televize-GoogleTV'),
     extraArgs: (process.env.TELEVIZE_GTV_ARGS || '').split(' ').filter(Boolean),
     onChange: () => googleTvChanged(),
-  });
+  };
+  const googleTv = iso
+    ? new IsoTv({ ...tvOptions, dir: path.join(tvDir, 'iso'), iso, bundle: bundle && bundle.dir, ram: config.data.isoRam, onFocus: () => input.focus(hwnd()) })
+    : new GoogleTv({ ...tvOptions, dir: tvDir });
   let lastState = googleTv.status.state;
   function googleTvChanged() {
     const { state } = googleTv.status;
@@ -151,7 +158,7 @@ async function main() {
   }
   /** asked = člověk o Google TV právě teď stojí, takže mu ukaž i nabídku stažení nebo chybu. */
   function sendGoogleTv(asked = false) {
-    launcher.send('googletv', { ...googleTv.status, pending: googleTvPending, asked, license: LICENSE_URL });
+    launcher.send('googletv', { ...googleTv.status, pending: googleTvPending, asked, license: LICENSE_URL, iso: !!iso });
   }
 
   function updateBlocker() {
@@ -192,6 +199,7 @@ async function main() {
         canAutostart: app.isPackaged,
         keepAwake: config.data.keepAwake,
         cec: cec.available,
+        iso: !!iso,
         googleTv: googleTv.installed ? config.data.googleTv : null,
       },
     };
@@ -216,6 +224,11 @@ async function main() {
     const pending = googleTvPending;
     launcher.show();
     googleTvPending = pending;
+  });
+  // Android z ISO nemá vlastní aktivní okno, klávesnici mu předáváme odsud.
+  win.webContents.on('before-input-event', (e, press) => {
+    if (!iso || !googleTv.visible || external.current) return;
+    if (press.type !== 'keyDown' || googleTv.keyboard(press)) e.preventDefault();
   });
   win.on('query-session-end', () => { googleTv.stop(); });
 
@@ -297,6 +310,22 @@ async function main() {
     const exe = filePaths[0];
     controller.addCustom(makeCustom(config.data, { name: path.basename(exe, path.extname(exe)), exe }));
   }
+  async function pickIso() {
+    launcher.onTop(false);
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      title: 'Vyber ISO s Android TV pro počítače',
+      properties: ['openFile'],
+      filters: [{ name: 'Obraz disku', extensions: ['iso'] }],
+    });
+    if (!canceled && filePaths.length) await setIso(filePaths[0]);
+  }
+  async function setIso(file) {
+    config.data.iso = file;
+    config.data.googleTv = true;
+    config.save();
+    app.relaunch();
+    app.quit();
+  }
   async function removeGoogleTv() {
     launcher.show();
     launcher.onTop(false);
@@ -314,6 +343,8 @@ async function main() {
       { label: 'Skrýt', click: () => stopAndHide() },
       { type: 'separator' },
       { label: 'Přidat program z počítače…', click: () => addProgram() },
+      { label: iso ? 'Vybrat jiné ISO s Android TV…' : 'Použít vlastní ISO s Android TV…', click: () => pickIso() },
+      { label: 'Zpět na oficiální Google TV', visible: !!config.data.iso && !bundle, click: () => setIso(null) },
       { label: 'Vypnout Google TV', enabled: googleTv.running, click: async () => { launcher.show(); await googleTv.stop(); } },
       { label: 'Odstranit Google TV z počítače…', enabled: googleTv.installed && !googleTv.busy, click: () => removeGoogleTv() },
       { label: 'Spouštět s Windows', type: 'checkbox', enabled: app.isPackaged, checked: autostart.get(), click: (item) => { autostart.set(item.checked); launcher.refresh(); } },
@@ -351,7 +382,8 @@ async function main() {
   let lastUrl = remoteUrl();
   setInterval(() => { const url = remoteUrl(); if (url !== lastUrl) { lastUrl = url; launcher.refresh(); } }, 10000).unref();
 
-  app.on('second-instance', () => controller.home());
+  // `Televize --ukoncit` slušně vypne běžící aplikaci i Android.
+  app.on('second-instance', (_e, argv) => { if (argv.includes('--ukoncit')) app.quit(); else controller.home(); });
   app.on('window-all-closed', () => {});
   app.on('before-quit', async (e) => {
     if (quitting) return;

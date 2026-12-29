@@ -133,7 +133,7 @@ class GoogleTv {
   get running() { return this.status.state === 'running'; }
   get busy() { return ['installing', 'starting'].includes(this.status.state); }
 
-  #set(state, text = '') { this.status = { state, text }; this.onChange(); }
+  setStatus(state, text = '') { this.status = { state, text }; this.onChange(); }
 
   get env() {
     return {
@@ -152,7 +152,7 @@ class GoogleTv {
   async install() {
     if (this.busy || this.installed) return;
     this.abort = new AbortController();
-    this.#set('installing', 'Připravuji…');
+    this.setStatus('installing', 'Připravuji…');
     try {
       const downloads = path.join(this.dir, 'stazeno');
       fs.mkdirSync(downloads, { recursive: true });
@@ -170,10 +170,10 @@ class GoogleTv {
             const base = before;
             await download(pkg, zip, (bytes) => {
               const percent = Math.floor(((base + bytes) / total) * 100);
-              if (percent !== shown) { shown = percent; this.#set('installing', `Stahuji Google TV: ${percent} %`); }
+              if (percent !== shown) { shown = percent; this.setStatus('installing', `Stahuji Google TV: ${percent} %`); }
             }, this.abort.signal);
           }
-          this.#set('installing', `Rozbaluji: ${pkg.name}`);
+          this.setStatus('installing', `Rozbaluji: ${pkg.name}`);
           const target = path.join(this.sdk, pkg.into);
           const temp = path.join(this.dir, 'rozbaleno');
           fs.rmSync(temp, { recursive: true, force: true });
@@ -195,10 +195,10 @@ class GoogleTv {
       fs.rmSync(path.join(this.dir, 'rozbaleno'), { recursive: true, force: true });
       fs.rmSync(downloads, { recursive: true, force: true });
       fs.writeFileSync(path.join(this.dir, 'hotovo.json'), JSON.stringify({ verze: 1 }));
-      this.#set('stopped');
+      this.setStatus('stopped');
     } catch (err) {
       console.error('Instalace Google TV:', err);
-      this.#set(this.abort.signal.aborted ? 'missing' : 'error', this.abort.signal.aborted ? '' : err.message);
+      this.setStatus(this.abort.signal.aborted ? 'missing' : 'error', this.abort.signal.aborted ? '' : err.message);
     }
   }
 
@@ -223,14 +223,14 @@ class GoogleTv {
     const dism = '/online /enable-feature /featurename:HypervisorPlatform /all /norestart';
     const { code } = await run('powershell', ['-NoProfile', '-Command',
       `$p = Start-Process dism.exe -ArgumentList '${dism}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`], { timeout: 10 * 60000 });
-    if (code === 0 || code === 3010) this.#set('restart', 'Hotovo. Teď restartuj počítač a Google TV se spustí.');
-    else this.#set('noaccel', 'Zapnutí se nepovedlo.');
+    if (code === 0 || code === 3010) this.setStatus('restart', 'Hotovo. Teď restartuj počítač a televize se spustí sama.');
+    else this.setStatus('noaccel', 'Zapnutí se nepovedlo.');
   }
 
   async remove() {
     await this.stop();
     fs.rmSync(this.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
-    this.#set('missing');
+    this.setStatus('missing');
   }
 
   // --- Běh -----------------------------------------------------------------------
@@ -239,8 +239,8 @@ class GoogleTv {
   async start(bounds) {
     if (bounds) this.bounds = bounds;
     if (!this.installed || this.child || this.busy) return;
-    this.#set('starting', 'Google TV se spouští…');
-    if (!await this.accelerated()) { this.#set('noaccel', 'Ve Windows je vypnutá virtualizace.'); return; }
+    this.setStatus('starting', 'Google TV se spouští…');
+    if (!await this.accelerated()) { this.setStatus('noaccel', 'Ve Windows je vypnutá virtualizace.'); return; }
 
     // Klíč musí existovat před startem, emulátor ho Androidu předá při zapnutí.
     const adbExe = path.join(this.sdk, 'platform-tools', 'adb.exe');
@@ -260,11 +260,11 @@ class GoogleTv {
     child.on('error', () => {});
     child.on('exit', () => {
       if (this.child !== child) return;
-      this.#cleanup();
-      this.#set(this.stopping ? 'stopped' : 'error', this.stopping ? '' : 'Google TV se vypnul.');
+      this.cleanup();
+      this.setStatus(this.stopping ? 'stopped' : 'error', this.stopping ? '' : 'Google TV se vypnul.');
     });
 
-    this.#watchWindow(child);
+    this.watchWindow(child);
     const end = Date.now() + 5 * 60000;
     while (this.child === child && Date.now() < end) {
       const { out } = await this.adb('shell', 'getprop', 'sys.boot_completed');
@@ -272,14 +272,14 @@ class GoogleTv {
       await wait(1500);
     }
     if (this.child !== child) return;
-    if (Date.now() >= end) { await this.stop(); this.#set('error', 'Google TV se nepodařilo spustit.'); return; }
-    this.#openShell();
+    if (Date.now() >= end) { await this.stop(); this.setStatus('error', 'Google TV se nepodařilo spustit.'); return; }
+    this.openShell();
     this.command('settings put global stay_on_while_plugged_in 7');
     this.command('settings put system screen_off_timeout 2147483647');
-    this.#set('running');
+    this.setStatus('running');
   }
 
-  #openShell() {
+  openShell() {
     const shell = spawn(path.join(this.sdk, 'platform-tools', 'adb.exe'), ['-s', SERIAL, 'shell'], { env: this.env, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
     shell.stdin.on('error', () => {});
     shell.on('error', () => {});
@@ -289,7 +289,7 @@ class GoogleTv {
 
   command(text) {
     if (!this.child) return;
-    if (!this.shell) this.#openShell();
+    if (!this.shell) this.openShell();
     this.shell.stdin.write(`${text}\n`);
   }
 
@@ -311,10 +311,10 @@ class GoogleTv {
     return main ? { main, others: all.filter((w) => w.pid === main.pid && w.hwnd !== main.hwnd && w.visible) } : null;
   }
 
-  async #watchWindow(child) {
+  async watchWindow(child) {
     while (this.child === child) {
       if (this.bounds) this.arrange();
-      await wait(this.running ? 2000 : 250);
+      await wait(this.running ? 2000 : 50);
     }
   }
 
@@ -342,7 +342,7 @@ class GoogleTv {
     if (this.hwnd) this.input.hide(this.hwnd);
   }
 
-  #cleanup() {
+  cleanup() {
     const { shell } = this;
     this.visible = false;
     this.child = null; this.shell = null; this.hwnd = 0;
@@ -359,10 +359,10 @@ class GoogleTv {
     await this.adb('emu', 'kill');
     for (let i = 0; i < 100 && this.child === child; i += 1) await wait(100);
     if (this.child === child) await run('taskkill', ['/PID', String(child.pid), '/T', '/F']);
-    this.#cleanup();
+    this.cleanup();
     await run(path.join(this.sdk, 'platform-tools', 'adb.exe'), ['kill-server'], { env: this.env });
     this.stopping = false;
-    this.#set('stopped');
+    this.setStatus('stopped');
   }
 }
 

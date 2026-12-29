@@ -12,6 +12,9 @@ const DEFAULTS = {
   paired: false,
   googleTv: true, // ukazovat Google TV hned po zapnutí (když je stažený)
   googleTvOffered: false,
+  iso: null, // vlastní ISO s Android TV; null = oficiální Google TV
+  isoRam: null, // paměť pro ISO v MB; null = podle počítače
+  tvDir: null, // kam ukládat Google TV a data, null = výchozí složka
   hidden: [],
   custom: [],
 };
