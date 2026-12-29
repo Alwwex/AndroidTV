@@ -4,7 +4,7 @@
 
 - Notebook s 64bitovým Windows 10 nebo 11, 8 GB paměti a 12 GB volného místa na disku C:.
 - Kabel HDMI, internet a účet Google.
-- Flashku s aspoň 3 GB místa, naformátovanou jako exFAT nebo NTFS. Na FAT32 se velký soubor s Androidem nemusí vejít.
+- Flashku s aspoň 3 GB volného místa. Formátovat ji nemusíš.
 
 ## 1. Zkopíruj to na flashku
 
